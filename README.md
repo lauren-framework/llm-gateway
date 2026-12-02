@@ -1,6 +1,10 @@
 # LLM Gateway
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/lauren-framework/lauren-assets/refs/heads/main/framework/lauren-logo-only.png" width="40%" alt="Lauren framework logo">
+</p>
+
+<p align="center">
   <a href="https://www.python.org/downloads/">
     <img src="https://img.shields.io/badge/python-3.11%2B-34D058?logo=python&logoColor=white" alt="Python 3.11+">
   </a>
