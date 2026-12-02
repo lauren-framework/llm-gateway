@@ -1,0 +1,77 @@
+# LiteLLM-compatible example configuration for the LLM Gateway.
+#
+# Start the gateway with:
+#   GATEWAY_CONFIG=litellm.yaml llm-gateway
+# or:
+#   GATEWAY_CONFIG=litellm.yaml uvicorn llm_gateway.main:app --host 0.0.0.0 --port 4000
+#
+# Secrets should come from the environment: `os.environ/VAR_NAME` references
+# are resolved at startup (the gateway fails fast if a variable is missing),
+# and $VAR / $VAR:-default style interpolation is applied to the whole file.
+
+model_list:
+  # Anthropic Messages API upstream (e.g. a local proxy or the real API).
+  - model_name: gpt-6-luna
+    litellm_params:
+      model: anthropic/gpt-6-luna
+      api_base: http://127.0.0.1:18765
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # The same alias served by an OpenAI-compatible endpoint: the gateway can
+  # fail over between the two, translating Anthropic <-> OpenAI in both
+  # directions, including for streams.
+  - model_name: gpt-6-luna
+    litellm_params:
+      model: openai/gpt-6-luna
+      api_base: http://127.0.0.1:18766/v1
+      api_key: unused
+    priority: 0
+    weight: 1
+
+  # A faster alias pointing at the OpenAI-compatible upstream.
+  - model_name: gpt-6-luna-fast
+    litellm_params:
+      model: anthropic/gpt-6-luna-fast
+      api_base: http://127.0.0.1:18765
+      api_key: os.environ/ANTHROPIC_API_KEY
+      timeout: 60          # per-deployment override (seconds)
+      verify: true         # TLS verification (false only for local test setups)
+      headers:
+        anthropic-version: "2023-06-01"
+
+  # Embeddings on an OpenAI-compatible endpoint.
+  - model_name: text-embed
+    litellm_params:
+      model: openai/text-embedding-small
+      api_base: http://127.0.0.1:18766/v1
+      api_key: unused
+
+litellm_settings:
+  drop_params: true        # silently drop parameters the target provider does not support
+  request_timeout: 300     # upstream timeout in seconds
+  num_retries: 2           # retries (exponential backoff with jitter) per request
+
+router_settings:
+  routing_strategy: simple-shuffle   # simple-shuffle | priority-based | round-robin | weighted
+  num_retries: 2
+  fallbacks: []                      # e.g. [{"gpt-6-luna": ["gpt-6-luna-fast"]}, {"*": ["gpt-6-luna-fast"]}]
+  allowed_fails: 3                   # consecutive failures that trip a deployment's circuit breaker
+  cooldown_time: 5.0                 # seconds an open breaker waits before a half-open probe
+
+general_settings:
+  master_key: os.environ/GATEWAY_MASTER_KEY   # admin key; omit in development to disable auth
+  virtual_keys:
+    - key_name: team-a
+      key_value: os.environ/TEAM_A_KEY
+      models_allowed: [gpt-6-luna, gpt-6-luna-fast]
+      admin: false
+      # expires_at: "2026-12-31T23:59:59Z"
+    - key_name: ops
+      key_value: os.environ/OPS_KEY
+      admin: true
+  max_concurrent_requests: 100     # requests beyond this are shed with 429
+  default_max_tokens: 4096         # used when an OpenAI client omits max_tokens against Anthropic upstreams
+
+database:
+  enabled: false                   # optional SQLite persistence (virtual keys, request metadata)
+  url: sqlite:///./gateway.db
